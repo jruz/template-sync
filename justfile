@@ -57,3 +57,13 @@ new-demo $DEMO_TEMPLATE:
 [positional-arguments]
 new-delete CONFIRM:
     nu scripts/new-delete.nu "$@"
+
+update-repositories-runs LIMIT='10':
+    nu scripts/update-repositories.nu runs --limit {{ LIMIT }}
+
+update-repositories-prs:
+    nu scripts/update-repositories.nu prs
+
+[positional-arguments]
+update-repositories-report *PIPELINE:
+    nu scripts/update-repositories.nu report "$@"

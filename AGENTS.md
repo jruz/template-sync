@@ -7,6 +7,7 @@
 - `src/main.rs`: entrypoint, argument parsing, and command dispatch.
 - `src/commands/`: one thin module per command.
 - `src/core/`: business logic.
+- `src/core/sync/pipeline.rs`: the only way to write, format and record a sync.
 - `src/libs/`: self-contained units that could be extracted into their own crate.
 - `src/utils/`: small generic helpers.
 - `tests/main.rs`: integration test entrypoint.
@@ -38,6 +39,13 @@
 - `just check` verifies formatting and lint rules.
 - `just test` runs the test suite.
 - Run `slop-detector` after changes.
+
+## Repository updates
+
+- `.woodpecker/update-repositories.yml` runs the latest release on the `template-sync` cron.
+- `just update-repositories-prs` lists open sync PRs and why they are not merging.
+- `just update-repositories-runs` lists recent cron runs.
+- `just update-repositories-report` summarizes a run's outcomes and groups its errors.
 
 ## Release
 
