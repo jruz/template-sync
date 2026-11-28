@@ -1,8 +1,8 @@
-mod rust '.just/rust.justfile'
+mod rust '.just/rust.just'
 
-mod just '.just/just.justfile'
+mod just '.just/just.just'
 
-mod git '.just/git.justfile'
+mod git '.just/git.just'
 
 check:
     just just::fmt-check
@@ -32,9 +32,9 @@ skill-sync:
         skills/template/ \
         "$HOME/dev/projects/agent-config/skills/template/"
 
-mod tools '.just/tools.justfile'
+mod tools '.just/tools.just'
 
-mod oxfmt '.just/oxfmt.justfile'
+mod oxfmt '.just/oxfmt.just'
 
 [positional-arguments]
 release +ARGS:
