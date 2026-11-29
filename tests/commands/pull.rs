@@ -153,6 +153,39 @@ fn syncs_cargo_tables_and_preserves_project_entries() {
 }
 
 #[test]
+fn recommends_exporting_missing_woodpecker_settings() {
+    let remotes = remotes();
+    let origin = remotes.path();
+    let project = project(&remotes);
+    let root = project.path();
+    let template = template_directory(&remotes);
+    write_all(
+        &template,
+        &[
+            (
+                "template.json",
+                r#"{"merge":["woodpecker-settings.yaml"],"replace":[],"review":[]}"#,
+            ),
+            (
+                "woodpecker-settings.yaml",
+                "repo:\n  name: jruz/template-ts\n",
+            ),
+        ],
+    );
+    commit_changes(&template);
+    for arguments in [&["check"][..], &["pull", "--dry-run"][..]] {
+        let output = run(root, origin, arguments);
+        assert!(!output.status.success());
+        assert!(
+            stderr(&output).contains(
+                "missing project woodpecker-settings.yaml; run `woodpecker-settings init`"
+            )
+        );
+    }
+    assert!(!root.join("woodpecker-settings.yaml").exists());
+}
+
+#[test]
 fn syncs_all_woodpecker_settings_except_repo() {
     let remotes = remotes();
     let origin = remotes.path();

@@ -13,6 +13,10 @@ pub enum Error {
     MissingGithubSettings,
     #[error("missing project {0}; create it with this repository's identity before syncing")]
     MissingProject(String),
+    #[error(
+        "missing project woodpecker-settings.yaml; run `woodpecker-settings init` from the project root, then retry template-sync"
+    )]
+    MissingWoodpeckerSettings,
     #[error("cannot parse {0}")]
     Parse(String, #[source] text::Error),
 }
@@ -247,11 +251,12 @@ pub fn finding(entry: &manifest::Entry, contents: &Contents<'_>) -> Result<Findi
         if matches!(entry.strategy, manifest::Strategy::GithubSettings) {
             return Err(Error::MissingGithubSettings);
         }
+        if matches!(entry.strategy, manifest::Strategy::WoodpeckerSettings) {
+            return Err(Error::MissingWoodpeckerSettings);
+        }
         if matches!(
             entry.strategy,
-            manifest::Strategy::Cargo
-                | manifest::Strategy::Package
-                | manifest::Strategy::WoodpeckerSettings
+            manifest::Strategy::Cargo | manifest::Strategy::Package
         ) {
             let path = entry.path.clone();
             let error = Error::MissingProject(path);

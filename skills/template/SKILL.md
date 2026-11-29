@@ -80,7 +80,7 @@ To manage a synced file manually, add its path to the project's `review` array i
 1. Run `template-sync check` to see pending changes.
 2. Inspect `REVIEW` diffs and apply relevant changes manually.
 3. Run `template-sync pull --dry-run` to preview automatic changes.
-4. Run `template-sync pull` to apply automatic changes, format written JSON and YAML with `nix run nixpkgs#oxfmt`, and advance the recorded revision.
+4. Run `template-sync pull`.
 5. Run `template-sync check` and confirm `in sync`.
 
 | Command                        | Review-file comparison                                   |
@@ -99,11 +99,16 @@ To manage a synced file manually, add its path to the project's `review` array i
 - After pulling changes to `woodpecker-settings.yaml`, run `woodpecker-settings plan` and review the changes before running `woodpecker-settings apply`.
 - Run the corresponding plan command again to confirm no drift.
 
-## Missing GitHub settings
+## Existing repositories
 
-- Run `github-settings pull` to create a missing `github-settings.json` from the repository's live settings.
-- Commit `github-settings.json` before running `template-sync pull`.
-- Run `template-sync pull` to merge the template's shared policy while preserving repository identity.
+1. Follow the [GitHub migration guide](../github/migration.md) for Codeberg repositories moving to GitHub.
+2. Run `template-sync init` from the repository root.
+3. Run `github-settings pull` if `github-settings.json` is missing.
+4. If `woodpecker-settings.yaml` is missing:
+   1. Follow the [Woodpecker activation steps](../woodpecker/SKILL.md#activating-a-repo).
+   2. Run `woodpecker-settings init`.
+5. Commit the settings files.
+6. Follow the [sync workflow](#sync-workflow).
 
 ## New projects
 
@@ -136,8 +141,3 @@ template-sync new PROJECT --owner jruz --template rust --visibility private \
 - Changes to visibility or secrets make Woodpecker settings review-only during sync.
 - If provisioning stops, inspect the remote and local checkout before finishing setup.
 - The command does not delete partial repositories.
-
-For an existing checkout, run `template-sync init` to create `template-sync.json`.
-
-- `Cargo.toml` selects `jruz/template-rs`.
-- `package.json` selects `jruz/template-ts` when no `Cargo.toml` exists.
