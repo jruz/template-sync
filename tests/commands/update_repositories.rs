@@ -82,7 +82,7 @@ fn refreshes_open_pull_request_body_when_branch_is_up_to_date() {
 }
 
 #[test]
-fn formats_written_files_before_committing() {
+fn formats_the_repository_before_committing() {
     let remotes = remotes();
     let origin = remotes.path();
     remote_project(&remotes, "project");
@@ -92,8 +92,7 @@ fn formats_written_files_before_committing() {
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         read(origin, "nix-calls"),
-        "run nixpkgs#oxfmt -- --write package.json\n\
-         run nixpkgs#oxfmt -- --write template-sync.json\n"
+        "run nixpkgs#oxfmt -- --write .\n"
     );
 }
 

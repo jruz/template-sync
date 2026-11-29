@@ -92,8 +92,7 @@ fn syncs_github_policy_and_preserves_repository_settings() {
     assert!(updated.status.success(), "{}", stderr(&updated));
     assert_eq!(
         read(origin, "nix-calls"),
-        "run nixpkgs#oxfmt -- --write github-settings.json\n\
-         run nixpkgs#oxfmt -- --write template-sync.json\n"
+        "run nixpkgs#oxfmt -- --write .\n"
     );
     let text = read(root, "github-settings.json");
     let actual: serde_json::Value = serde_json::from_str(&text).expect("GitHub settings");
@@ -213,8 +212,7 @@ fn syncs_all_woodpecker_settings_except_repo() {
     assert!(updated.status.success(), "{}", stderr(&updated));
     assert_eq!(
         read(origin, "nix-calls"),
-        "run nixpkgs#oxfmt -- --write woodpecker-settings.yaml\n\
-         run nixpkgs#oxfmt -- --write template-sync.json\n"
+        "run nixpkgs#oxfmt -- --write .\n"
     );
     let actual = read(root, "woodpecker-settings.yaml");
     let actual: serde_json::Value = serde_norway::from_str(&actual).expect("CI settings");
@@ -246,12 +244,16 @@ fn records_template_revision() {
 }
 
 #[test]
-fn keeps_revision_when_formatting_fails() {
+fn restores_manifest_when_formatting_fails() {
     let remotes = remotes();
     let origin = remotes.path();
     let project = project(&remotes);
     let root = project.path();
     let recorded = read(root, "template-sync.json");
+    let template = template_directory(&remotes);
+    write_all(&template, &[("README.md", "template\n")]);
+    commit_changes(&template);
+    let revision = template_revision(&remotes);
     let path = env::path();
     let updated = command(root, origin)
         .env("PATH", format!("{FAILING_BIN}:{path}"))
@@ -260,6 +262,7 @@ fn keeps_revision_when_formatting_fails() {
         .expect("run CLI");
     assert!(!updated.status.success());
     assert!(stderr(&updated).contains("nix failed"));
+    assert!(read(origin, "nix-calls").contains(&revision));
     assert_eq!(read(root, "template-sync.json"), recorded);
 }
 

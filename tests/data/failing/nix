@@ -1,3 +1,5 @@
 #!/bin/sh
+cp template-sync.json "$NIX_LOG" || exit 1
+printf 'partial write\n' > template-sync.json || exit 1
 echo "nix failed" >&2
 exit 1
