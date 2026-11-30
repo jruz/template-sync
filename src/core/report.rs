@@ -147,6 +147,7 @@ fn label(finding: &compare::Finding) -> &'static str {
             | manifest::Strategy::GithubSettings
             | manifest::Strategy::Justfile
             | manifest::Strategy::Lines
+            | manifest::Strategy::Oxlint
             | manifest::Strategy::Package
             | manifest::Strategy::Replace
             | manifest::Strategy::WoodpeckerSettings,

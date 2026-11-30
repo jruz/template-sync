@@ -33,9 +33,15 @@ The template's `template.json` assigns synced paths to these modes:
 - Entries the template stops defining are removed.
 - `[package]` and `[dependencies]` are yours.
 
+### .oxlintrc.json
+
+- The TypeScript template installs its shared base config.
+- Keep project lint plugins and rules in `.oxlintrc.json`.
+
 ### justfile
 
 - Template recipes get the template's changes.
+- Missing managed recipes are restored even when the template hasn't changed.
 - Recipes you added yourself are kept.
 - Lines you added inside template recipes are kept.
 - When your edit and the template's edit collide, `pull` stops without changing anything.

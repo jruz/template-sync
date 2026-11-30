@@ -49,6 +49,7 @@ fn write_file(project: &Path, template: &Path, finding: &compare::Finding) -> Re
         | manifest::Strategy::GithubSettings
         | manifest::Strategy::Justfile
         | manifest::Strategy::Lines
+        | manifest::Strategy::Oxlint
         | manifest::Strategy::Package
         | manifest::Strategy::Review
         | manifest::Strategy::WoodpeckerSettings => std::fs::write(&target, &finding.content),

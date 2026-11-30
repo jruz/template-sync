@@ -1,5 +1,6 @@
 use crate::libs::document::{
-    cargo, format, github_settings, justfile, keys, package, toml_value, woodpecker_settings,
+    cargo, format, github_settings, justfile, keys, oxlint, package, toml_value,
+    woodpecker_settings,
 };
 
 type Value = serde_json::Value;
@@ -14,6 +15,8 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     Justfile(#[from] justfile::merge::Error),
+    #[error(transparent)]
+    Oxlint(#[from] oxlint::Error),
     #[error(transparent)]
     Package(#[from] package::Error),
     #[error(transparent)]
@@ -87,6 +90,17 @@ pub fn merge(path: &str, sources: &Sources<'_>) -> Result<Merged, Error> {
         return Ok(Merged {
             before: sources.project.to_owned(),
             after,
+        });
+    }
+    if path == oxlint::FILE {
+        let template = parse_json(sources.template)?;
+        let base = sources.base.map(parse_json).transpose()?;
+        let project = parse_json(sources.project)?;
+        let previous = base.as_ref();
+        let synced = oxlint::sync(&template, previous, &project)?;
+        return Ok(Merged {
+            before: print_json(&project)?,
+            after: print_json(&synced)?,
         });
     }
     if path == package::FILE {

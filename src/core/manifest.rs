@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::libs::document::{
-    cargo, format, github_settings, justfile, package, woodpecker_settings,
+    cargo, format, github_settings, justfile, oxlint, package, woodpecker_settings,
 };
 
 pub const MANIFEST_FILE: &str = "template.json";
@@ -58,6 +58,7 @@ pub enum Strategy {
     GithubSettings,
     Justfile,
     Lines,
+    Oxlint,
     Package,
     Replace,
     Review,
@@ -229,6 +230,7 @@ fn merge_strategy(path: &str) -> Result<Strategy, Error> {
         cargo::FILE => Ok(Strategy::Cargo),
         github_settings::FILE => Ok(Strategy::GithubSettings),
         justfile::merge::FILE => Ok(Strategy::Justfile),
+        oxlint::FILE => Ok(Strategy::Oxlint),
         package::FILE => Ok(Strategy::Package),
         woodpecker_settings::FILE => Ok(Strategy::WoodpeckerSettings),
         _ if format::detect(path).is_none() => Ok(Strategy::Lines),

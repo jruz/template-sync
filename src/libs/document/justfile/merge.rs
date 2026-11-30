@@ -103,6 +103,10 @@ pub fn sync(template: &str, base: Option<&str>, project: &str) -> Result<String,
         }
         let previous = lookup(&original, &item.key);
         let upstream = Some(item.text);
+        if previous == upstream {
+            append(&mut output, item.text);
+            continue;
+        }
         if let Some(text) = merge_item(&item.key, previous, upstream, None)? {
             append(&mut output, &text);
         }

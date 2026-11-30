@@ -8,6 +8,43 @@ use crate::utils::fixtures::{
 const FAILING_BIN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/failing");
 
 #[test]
+fn first_pull_conforms_to_the_recorded_typescript_template() {
+    let remotes = remotes();
+    let origin = remotes.path();
+    let template = template_directory(&remotes);
+    let manifest = r#"{"merge":[".oxlintrc.json","justfile"],"replace":[],"review":[]}"#;
+    let justfile = "check:\n    just ts::check\n\ntest:\n    just ts::test\n";
+    let lint = r#"{"$schema":"schema.json","extends":["./.oxlintrc.base.json"]}"#;
+    write_all(
+        &template,
+        &[
+            ("template.json", manifest),
+            ("justfile", justfile),
+            (".oxlintrc.json", lint),
+        ],
+    );
+    commit_changes(&template);
+    let project = project(&remotes);
+    let root = project.path();
+    let plugin = r#"{"jsPlugins":["./.oxlint/project/plugin.ts"]}"#;
+    let local = "check:\n    just ts::check\n    just css-check\n\ncss-check:\n    echo css\n";
+    write_all(root, &[(".oxlintrc.json", plugin), ("justfile", local)]);
+    commit_changes(root);
+
+    let updated = run(root, origin, &["pull"]);
+    assert!(updated.status.success(), "{}", stderr(&updated));
+    let recipes = read(root, "justfile");
+    assert!(recipes.starts_with(local));
+    assert!(recipes.contains("test:\n    just ts::test\n"));
+    let actual = read(root, ".oxlintrc.json");
+    assert!(actual.contains("./.oxlintrc.base.json"));
+    assert!(actual.contains("./.oxlint/project/plugin.ts"));
+    let checked = run(root, origin, &["check"]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(stdout(&checked), "in sync\n");
+}
+
+#[test]
 fn writes_project_and_keeps_review_files() {
     let remotes = remotes();
     let origin = remotes.path();

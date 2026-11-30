@@ -5,6 +5,7 @@ pub mod justfile;
 pub mod keys;
 pub mod lines;
 pub mod merge;
+pub mod oxlint;
 pub mod package;
 pub mod text;
 pub mod toml;
