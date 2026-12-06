@@ -14,9 +14,12 @@ use utils::style::Style;
 
 #[derive(Debug, clap::Subcommand)]
 enum Command {
-    #[command(about = "Compare the project with its template")]
+    #[command(about = "List affected files by status")]
     Check {
-        #[arg(long, help = "Compare local review files with the current template")]
+        #[arg(
+            long,
+            help = "Compare only local review-mode files with the current template"
+        )]
         review: bool,
     },
     #[command(about = "Make the project follow the template that matches its files")]
@@ -25,7 +28,10 @@ enum Command {
     New(new::Arguments),
     #[command(about = "Pull template changes into the project")]
     Pull {
-        #[arg(long, help = "List the files that would change without writing them")]
+        #[arg(
+            long,
+            help = "Show automatic and upstream review diffs without writing files"
+        )]
         dry_run: bool,
     },
     #[command(about = "Open pull requests for every repository of an account that is out of sync")]

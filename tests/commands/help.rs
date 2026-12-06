@@ -7,6 +7,10 @@ fn lists_commands() {
     let output = run(root, root, &["--help"]);
     assert!(output.status.success());
     let help = stdout(&output);
+    assert!(help.lines().any(|line| {
+        let entry = line.trim_start();
+        entry.starts_with("check ") && entry.ends_with("List affected files by status")
+    }));
     assert!(
         ["check", "pull", "update-repositories", "version"]
             .iter()
@@ -29,10 +33,14 @@ fn rejects_the_removed_update_command() {
 }
 
 #[test]
-fn describes_explicit_review() {
+fn describes_check_and_explicit_review() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let root = directory.path();
     let output = run(root, root, &["check", "--help"]);
     assert!(output.status.success());
-    assert!(stdout(&output).contains("--review"));
+    let help = stdout(&output);
+    assert!(help.starts_with("List affected files by status\n"));
+    assert!(
+        help.contains("--review  Compare only local review-mode files with the current template")
+    );
 }

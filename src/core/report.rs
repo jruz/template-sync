@@ -110,17 +110,25 @@ fn lines_block(style: Style, finding: &compare::Finding, lines: &compare::Lines)
     format!("{title}{missing}{removed}")
 }
 
-fn text_block(style: Style, finding: &compare::Finding) -> String {
+fn file_title(style: Style, finding: &compare::Finding) -> String {
     let kind = file_heading(finding);
-    let title = heading(style, kind, &finding.path);
+    heading(style, kind, &finding.path)
+}
+
+fn diff_block(style: Style, finding: &compare::Finding) -> String {
+    let title = file_title(style, finding);
+    format!("{title}{}", finding.diff)
+}
+
+fn text_block(style: Style, finding: &compare::Finding) -> String {
     let listed_only = matches!(
         finding.status,
         compare::Status::Missing | compare::Status::Removed
     );
     if listed_only && !is_review(finding) {
-        return title;
+        return file_title(style, finding);
     }
-    format!("{title}{}", finding.diff)
+    diff_block(style, finding)
 }
 
 fn blocks(style: Style, finding: &compare::Finding) -> Vec<String> {
@@ -208,6 +216,32 @@ pub fn render(findings: &[compare::Finding], style: Style) -> String {
         return "in sync\n".to_owned();
     }
     detailed(style, &pending)
+}
+
+#[must_use]
+pub fn files(findings: &[compare::Finding], style: Style) -> String {
+    let listed = findings
+        .iter()
+        .filter(|finding| !is_matching(finding))
+        .map(|finding| file_title(style, finding))
+        .collect::<String>();
+    if listed.is_empty() {
+        return "in sync\n".to_owned();
+    }
+    listed
+}
+
+#[must_use]
+pub fn diffs(findings: &[compare::Finding], style: Style) -> String {
+    let blocks = findings
+        .iter()
+        .filter(|finding| !is_matching(finding))
+        .map(|finding| diff_block(style, finding))
+        .collect::<Vec<_>>();
+    if blocks.is_empty() {
+        return "nothing to update\n".to_owned();
+    }
+    blocks.join("\n")
 }
 
 #[must_use]

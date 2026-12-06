@@ -31,11 +31,11 @@ pub fn run(dry_run: bool, style: Style) -> Result<Output, Error> {
         project: &project,
         template: template.path(),
     };
-    let findings = snapshot::findings(&roots, &config, snapshot::Review::Upstream)?;
+    let findings = snapshot::findings(&roots, &config)?;
     if dry_run {
         return Ok(Output {
             success: true,
-            text: preview::render(&findings, style),
+            text: report::diffs(&findings, style),
         });
     }
     let revision = pipeline::apply(&project, &template, config, &findings)?;

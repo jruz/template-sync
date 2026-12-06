@@ -18,6 +18,10 @@ template-sync pull --dry-run
 template-sync pull
 ```
 
+- `check` lists one status and path per affected file.
+- `pull --dry-run` shows automatic and upstream `REVIEW` diffs without writing files or advancing the revision.
+- `check --review` compares only local review-mode files with the current template, even after pulling.
+
 See the [template skill](skills/template/SKILL.md) for sync rules and the full workflow.
 
 ## Template demos

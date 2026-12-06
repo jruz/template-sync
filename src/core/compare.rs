@@ -141,27 +141,23 @@ fn text(entry: &manifest::Entry, template: &str, project: &str) -> Result<Findin
     })
 }
 
-fn review(
+fn upstream_review(
     entry: &manifest::Entry,
     contents: &Contents<'_>,
-    project: &str,
+    base: &str,
 ) -> Result<Finding, Error> {
     if entry.path == woodpecker_settings::FILE {
-        let local = data(entry, contents, project)?;
-        let Some(base) = contents.base else {
-            return Ok(local);
-        };
-        if local.status == Status::Matching {
-            return Ok(local);
+        if let Some(project) = contents.project {
+            let local = data(entry, contents, project, "project")?;
+            if local.status == Status::Matching {
+                return Ok(local);
+            }
         }
-        return data(entry, contents, base);
+        return data(entry, contents, base, "base");
     }
-    let Some(base) = contents.base else {
-        return text(entry, contents.template, project);
-    };
     let template = contents.template;
     let found = detail(&entry.path, base, template)?;
-    let unchanged = base == template || project == template;
+    let unchanged = base == template || contents.project == Some(template);
     Ok(Finding {
         content: template.to_owned(),
         detail: found,
@@ -188,10 +184,19 @@ fn merged(path: &str, contents: &Contents<'_>, project: &str) -> Result<text::Me
     }
 }
 
-fn data(entry: &manifest::Entry, contents: &Contents<'_>, project: &str) -> Result<Finding, Error> {
+fn data(
+    entry: &manifest::Entry,
+    contents: &Contents<'_>,
+    project: &str,
+    origin: &str,
+) -> Result<Finding, Error> {
     let text::Merged { after, before } = merged(&entry.path, contents, project)?;
-    let diff = unified_diff(&entry.path, &before, &after);
     let changed = after != before;
+    let diff = if changed && entry.strategy != manifest::Strategy::Review {
+        unified_diff(&entry.path, project, &after)
+    } else {
+        labelled_diff(origin, &entry.path, &before, &after)
+    };
     let found = detail(&entry.path, &before, &after)?;
     Ok(Finding {
         content: after,
@@ -247,6 +252,11 @@ pub fn removal(entry: &manifest::Entry, project: &str) -> Finding {
 
 pub fn finding(entry: &manifest::Entry, contents: &Contents<'_>) -> Result<Finding, Error> {
     let template = contents.template;
+    if entry.strategy == manifest::Strategy::Review
+        && let Some(base) = contents.base
+    {
+        return upstream_review(entry, contents, base);
+    }
     let Some(current) = contents.project else {
         if matches!(entry.strategy, manifest::Strategy::GithubSettings) {
             return Err(Error::MissingGithubSettings);
@@ -277,10 +287,12 @@ pub fn finding(entry: &manifest::Entry, contents: &Contents<'_>) -> Result<Findi
         | manifest::Strategy::Justfile
         | manifest::Strategy::Oxlint
         | manifest::Strategy::Package
-        | manifest::Strategy::WoodpeckerSettings => data(entry, contents, current),
+        | manifest::Strategy::WoodpeckerSettings => data(entry, contents, current, "project"),
         manifest::Strategy::Lines => line_merge(entry, contents, current),
-        manifest::Strategy::Replace => text(entry, template, current),
-        manifest::Strategy::Review => review(entry, contents, current),
+        manifest::Strategy::Review if entry.path == woodpecker_settings::FILE => {
+            data(entry, contents, current, "project")
+        }
+        manifest::Strategy::Replace | manifest::Strategy::Review => text(entry, template, current),
     }
 }
 

@@ -13,12 +13,6 @@ pub enum Error {
     Read(PathBuf, #[source] std::io::Error),
 }
 
-#[derive(Clone, Copy)]
-pub enum Review {
-    Project,
-    Upstream,
-}
-
 pub struct Roots<'path> {
     pub base: &'path Path,
     pub project: &'path Path,
@@ -65,21 +59,22 @@ fn read_in(root: &Path, path: &str) -> Result<Option<String>, Error> {
 }
 
 fn entry_finding(
-    roots: &Roots<'_>,
+    project: &Path,
+    template: &Path,
+    base: Option<&Path>,
     entry: &manifest::Entry,
-    review: Review,
 ) -> Result<compare::Finding, Error> {
-    let template_path = roots.template.join(&entry.path);
-    let template = read(&template_path)?;
-    let base = match (&entry.strategy, review) {
-        (manifest::Strategy::Review, Review::Project) => None,
-        _ => read_in(roots.base, &entry.path)?,
+    let template_path = template.join(&entry.path);
+    let template_text = read(&template_path)?;
+    let baseline = match base {
+        Some(root) => read_in(root, &entry.path)?,
+        None => None,
     };
-    let project = read_in(roots.project, &entry.path)?;
+    let local = read_in(project, &entry.path)?;
     let contents = compare::Contents {
-        base: base.as_deref(),
-        project: project.as_deref(),
-        template: &template,
+        base: baseline.as_deref(),
+        project: local.as_deref(),
+        template: &template_text,
     };
     let compared = compare::finding(entry, &contents)?;
     Ok(compared)
@@ -105,14 +100,27 @@ fn removals(roots: &Roots<'_>, config: &manifest::Project) -> Result<Vec<compare
 pub fn findings(
     roots: &Roots<'_>,
     config: &manifest::Project,
-    review: Review,
 ) -> Result<Vec<compare::Finding>, Error> {
     let template_manifest = manifest::load(roots.template)?;
+    let base = Some(roots.base);
     let current = manifest::entries(&template_manifest, roots.template, config)?
         .iter()
-        .map(|entry| entry_finding(roots, entry, review))
+        .map(|entry| entry_finding(roots.project, roots.template, base, entry))
         .collect::<Result<Vec<_>, _>>()?;
     let gone = removals(roots, config)?;
     let all = current.into_iter().chain(gone).collect();
     Ok(all)
+}
+
+pub fn review_findings(
+    project: &Path,
+    template: &Path,
+    config: &manifest::Project,
+) -> Result<Vec<compare::Finding>, Error> {
+    let template_manifest = manifest::load(template)?;
+    manifest::entries(&template_manifest, template, config)?
+        .iter()
+        .filter(|entry| entry.strategy == manifest::Strategy::Review)
+        .map(|entry| entry_finding(project, template, None, entry))
+        .collect()
 }

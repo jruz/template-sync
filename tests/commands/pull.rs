@@ -169,11 +169,15 @@ fn syncs_cargo_tables_and_preserves_project_entries() {
     commit_changes(&template);
     let preview = run(root, origin, &["pull", "--dry-run"]);
     assert!(preview.status.success(), "{}", stderr(&preview));
-    assert!(stdout(&preview).contains("MODIFIED (1)\n  Cargo.toml\n"));
+    let report = stdout(&preview);
+    assert!(
+        report.contains("CHANGED Cargo.toml\n--- project/Cargo.toml\n+++ template/Cargo.toml\n")
+    );
+    assert!(report.contains("+lto = true\n"));
     assert_eq!(read(root, "Cargo.toml"), current);
     let drift = run(root, origin, &["check"]);
     assert!(!drift.status.success());
-    assert!(stdout(&drift).contains("Cargo.toml#profile"));
+    assert_eq!(stdout(&drift), "CHANGED Cargo.toml\n");
     let updated = run(root, origin, &["pull"]);
     assert!(updated.status.success(), "{}", stderr(&updated));
     let actual = read(root, "Cargo.toml");
@@ -243,7 +247,9 @@ fn syncs_all_woodpecker_settings_except_repo() {
     commit_changes(&template);
     let preview = run(root, origin, &["pull", "--dry-run"]);
     assert!(preview.status.success(), "{}", stderr(&preview));
-    assert!(stdout(&preview).contains("MODIFIED (1)\n  woodpecker-settings.yaml\n"));
+    let report = stdout(&preview);
+    assert!(report.contains("CHANGED woodpecker-settings.yaml\n--- project/woodpecker-settings.yaml\n+++ template/woodpecker-settings.yaml\n"));
+    assert!(report.contains("+  timeout: 60\n"));
     assert_eq!(read(root, "woodpecker-settings.yaml"), current);
     let updated = run(root, origin, &["pull"]);
     assert!(updated.status.success(), "{}", stderr(&updated));
@@ -315,8 +321,19 @@ fn deletes_files_the_template_removed_since_revision() {
     git(&template, &["rm", "--quiet", "scripts/lib/log.ts"]);
     write_all(&template, &[("scripts/lib/run.ts", "export {};\n")]);
     commit_changes(&template);
+    let checked = run(root, origin, &["check"]);
+    assert!(!checked.status.success());
+    assert!(
+        stdout(&checked)
+            .lines()
+            .any(|line| line == "REMOVED scripts/lib/log.ts")
+    );
     let previewed = run(root, origin, &["pull", "--dry-run"]);
-    assert!(stdout(&previewed).contains("DELETED (1)\n  scripts/lib/log.ts\n"));
+    assert!(previewed.status.success(), "{}", stderr(&previewed));
+    assert!(stdout(&previewed).contains(
+        "REMOVED scripts/lib/log.ts\n--- project/scripts/lib/log.ts\n+++ template/scripts/lib/log.ts\n@@ -1 +0,0 @@\n-export {};\n"
+    ));
+    assert_eq!(read(root, "scripts/lib/log.ts"), "export {};\n");
     let updated = run(root, origin, &["pull"]);
     assert!(updated.status.success(), "{}", stderr(&updated));
     let output = stdout(&updated);
@@ -328,18 +345,66 @@ fn deletes_files_the_template_removed_since_revision() {
 }
 
 #[test]
-fn dry_run_lists_files_without_writing() {
+fn dry_run_shows_automatic_and_upstream_diffs_without_writing() {
     let remotes = remotes();
     let origin = remotes.path();
     let project = project(&remotes);
     let root = project.path();
+    let template = template_directory(&remotes);
+    write_all(&template, &[("justfile", "check:\n    just lint\n")]);
+    commit_changes(&template);
+    let baseline = read(root, "template-sync.json");
     let output = run(root, origin, &["pull", "--dry-run"]);
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(
-        stdout(&output),
-        "OVERWRITTEN (2)\n  LICENSE\n  scripts/lib/log.ts\n\nMODIFIED (1)\n  package.json\n"
+    let report = stdout(&output);
+    assert!(report.contains("CHANGED LICENSE\n--- project/LICENSE\n+++ template/LICENSE\n@@ -1 +1 @@\n-old licence\n+licence\n"));
+    assert!(report.contains("MISSING scripts/lib/log.ts\n--- project/scripts/lib/log.ts\n+++ template/scripts/lib/log.ts\n@@ -0,0 +1 @@\n+export {};\n"));
+    assert!(
+        report.contains(
+            "CHANGED package.json\n--- project/package.json\n+++ template/package.json\n"
+        )
     );
-    assert_eq!(read(root, "LICENSE"), "old licence\n");
+    assert!(report.contains("-    \"lint\": \"lint-old\"\n+    \"lint\": \"oxlint\"\n"));
+    assert!(report.contains("REVIEW justfile\n--- base/justfile\n+++ template/justfile\n"));
+    assert!(report.contains("+    just lint\n"));
+    assert!(!report.contains("just test"));
+    assert_eq!(read(root, "template-sync.json"), baseline);
+    assert_eq!(git(root, &["status", "--porcelain"]), "");
+    assert!(!origin.join("nix-calls").exists());
+}
+
+#[test]
+fn dry_run_diffs_compact_json_only_when_the_merge_changes_it() {
+    let remotes = remotes();
+    let origin = remotes.path();
+    let template = template_directory(&remotes);
+    let manifest = r#"{"merge":["package.json"],"replace":[],"review":[]}"#;
+    write_all(&template, &[("template.json", manifest)]);
+    commit_changes(&template);
+    let project = project(&remotes);
+    let root = project.path();
+    let local = "{\"devDependencies\":{\"oxlint\":\"1.0.0\"},\"scripts\":{\"lint\":\"oxlint\"}}\n";
+    write_all(root, &[("package.json", local)]);
+    commit_changes(root);
+    let checked = run(root, origin, &["check"]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(stdout(&checked), "in sync\n");
+    let preview = run(root, origin, &["pull", "--dry-run"]);
+    assert!(preview.status.success(), "{}", stderr(&preview));
+    assert_eq!(stdout(&preview), "nothing to update\n");
+
+    let upstream = r#"{"devDependencies":{"oxlint":"2.0.0"},"scripts":{"lint":"oxlint --fix"}}"#;
+    write_all(&template, &[("package.json", upstream)]);
+    commit_changes(&template);
+    let planned = run(root, origin, &["pull", "--dry-run"]);
+    assert!(planned.status.success(), "{}", stderr(&planned));
+    let report = stdout(&planned);
+    let hunk = format!("@@ -1 +1,8 @@\n-{local}+{{\n");
+    assert!(report.contains(&hunk));
+    assert!(report.contains("+    \"oxlint\": \"1.0.0\"\n"));
+    assert!(report.contains("+    \"lint\": \"oxlint --fix\"\n"));
+    assert_eq!(read(root, "package.json"), local);
+    assert_eq!(git(root, &["status", "--porcelain"]), "");
 }
 
 #[test]
