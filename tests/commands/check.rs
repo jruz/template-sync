@@ -65,11 +65,10 @@ fn reports_drift() {
     let report = stdout(&output);
     assert!(report.contains("CHANGED LICENSE\n"));
     assert!(report.contains("MISSING scripts/lib/log.ts\n"));
-    assert!(
-        report.contains(
-            "CHANGED package.json#devDependencies.oxlint\n  required: \"2.0.0\"\n  actual:   \"1.0.0\"\n"
-        )
-    );
+    assert!(report.contains(
+        "CHANGED package.json#scripts.lint\n  required: \"oxlint\"\n  actual:   \"lint-old\"\n"
+    ));
+    assert!(!report.contains("package.json#devDependencies.oxlint"));
     assert!(!report.contains("REVIEW justfile"));
 }
 

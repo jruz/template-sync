@@ -67,7 +67,7 @@ fn writes_project_and_keeps_review_files() {
     assert_eq!(read(root, "scripts/lib/log.ts"), "export {};\n");
     assert_eq!(
         read(root, "package.json"),
-        "{\n  \"name\": \"project\",\n  \"devDependencies\": {\n    \"oxlint\": \"2.0.0\"\n  }\n}\n"
+        "{\n  \"name\": \"project\",\n  \"devDependencies\": {\n    \"oxlint\": \"1.0.0\"\n  },\n  \"scripts\": {\n    \"lint\": \"oxlint\"\n  }\n}\n"
     );
     assert_eq!(read(root, "justfile"), "check:\n    just test\n");
     let checked = run(root, origin, &["check"]);
@@ -340,6 +340,37 @@ fn dry_run_lists_files_without_writing() {
         "OVERWRITTEN (2)\n  LICENSE\n  scripts/lib/log.ts\n\nMODIFIED (1)\n  package.json\n"
     );
     assert_eq!(read(root, "LICENSE"), "old licence\n");
+}
+
+#[test]
+fn version_only_package_drift_needs_no_update() {
+    let remotes = remotes();
+    let origin = remotes.path();
+    let template = template_directory(&remotes);
+    let manifest = r#"{"merge":["package.json"],"replace":[],"review":[]}"#;
+    let upstream =
+        r#"{"dependencies":{"lib":"2"},"devDependencies":{"lint":"2"},"engines":{"node":"24"}}"#;
+    write_all(
+        &template,
+        &[("template.json", manifest), ("package.json", upstream)],
+    );
+    commit_changes(&template);
+    let project = project(&remotes);
+    let root = project.path();
+    let local = r#"{"dependencies":{"lib":"^1"},"devDependencies":{"lint":"^1"},"engines":{"node":">=22"}}"#;
+    write_all(root, &[("package.json", local)]);
+    commit_changes(root);
+
+    let checked = run(root, origin, &["check"]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(stdout(&checked), "in sync\n");
+    let preview = run(root, origin, &["pull", "--dry-run"]);
+    assert!(preview.status.success(), "{}", stderr(&preview));
+    assert_eq!(stdout(&preview), "nothing to update\n");
+    let updated = run(root, origin, &["pull"]);
+    assert!(updated.status.success(), "{}", stderr(&updated));
+    assert!(stdout(&updated).starts_with("nothing to update\n"));
+    assert_eq!(read(root, "package.json"), local);
 }
 
 #[test]

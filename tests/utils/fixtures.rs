@@ -14,7 +14,7 @@ const PROJECT_FILES: [(&str, &str); 3] = [
     ("LICENSE", "old licence\n"),
     (
         "package.json",
-        "{\n  \"name\": \"project\",\n  \"devDependencies\": {\n    \"oxlint\": \"1.0.0\"\n  }\n}\n",
+        "{\n  \"name\": \"project\",\n  \"devDependencies\": {\n    \"oxlint\": \"1.0.0\"\n  },\n  \"scripts\": {\n    \"lint\": \"lint-old\"\n  }\n}\n",
     ),
     ("justfile", "check:\n    just test\n"),
 ];
@@ -80,7 +80,7 @@ pub fn remotes() -> tempfile::TempDir {
             ("scripts/lib/log.ts", "export {};\n"),
             (
                 "package.json",
-                "{\n  \"devDependencies\": {\n    \"oxlint\": \"2.0.0\"\n  }\n}\n",
+                "{\n  \"devDependencies\": {\n    \"oxlint\": \"2.0.0\"\n  },\n  \"scripts\": {\n    \"lint\": \"oxlint\"\n  }\n}\n",
             ),
             ("justfile", "check:\n"),
         ],

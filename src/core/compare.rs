@@ -403,15 +403,13 @@ mod tests {
     }
 
     #[test]
-    fn merges_template_values_into_project() {
+    fn ignores_engine_version_drift() {
         let result = engines(
             r#"{"engines": {"node": "24.1.0"}}"#,
             r#"{"name": "project", "engines": {"node": "24.0.0"}}"#,
         );
-        assert_eq!(result.status, Status::Changed);
-        assert_eq!(
-            result.content,
-            "{\n  \"name\": \"project\",\n  \"engines\": {\n    \"node\": \"24.1.0\"\n  }\n}\n"
-        );
+        assert_eq!(result.status, Status::Matching);
+        assert_eq!(result.diff, "");
+        assert_eq!(result.detail, Detail::Keys(Vec::new()));
     }
 }

@@ -20,9 +20,13 @@ The template's `template.json` assigns synced paths to these modes:
 ### package.json
 
 - The template manages `scripts`, `dependencies`, `devDependencies`, `engines`, `private`, and `type`.
-- Inside those sections, packages and scripts the template defines get the template's version.
-- Packages and scripts you added yourself are kept.
-- Packages and scripts the template stops defining are removed.
+- Existing versions in `dependencies`, `devDependencies`, and `engines` are kept.
+- Differences in those versions are not reported as drift.
+- Missing entries get the template's values.
+- Shared scripts get the template's values.
+- Entries you added yourself are kept.
+- An entry from the recorded template revision is removed if the current template still defines the section but no longer defines that entry.
+- If the current template drops an entire section, the project keeps that section intact.
 - Everything else, such as `name` and `version`, is yours.
 
 ### Cargo.toml
