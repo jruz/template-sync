@@ -38,7 +38,7 @@
 - Run Cargo commands through `sandbox`.
 - `just check` verifies formatting and lint rules.
 - `just test` runs the test suite.
-- Run `slop-detector` after changes.
+- Run `slop-detector` once before handing off completed code changes.
 
 ## Repository updates
 
