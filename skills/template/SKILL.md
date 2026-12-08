@@ -21,7 +21,8 @@ The template's `template.json` assigns synced paths to these modes:
 
 - The template manages `scripts`, `dependencies`, `devDependencies`, `engines`, `private`, and `type`.
 - Existing versions in `dependencies`, `devDependencies`, and `engines` are kept.
-- Differences in those versions are not reported as drift.
+- Plain `check` ignores differences in those versions.
+- `check --drift` shows those differences.
 - Missing entries get the template's values.
 - Shared scripts get the template's values.
 - Entries you added yourself are kept.
@@ -44,12 +45,14 @@ The template's `template.json` assigns synced paths to these modes:
 
 ### justfile
 
-- Template recipes get the template's changes.
-- Missing managed recipes are restored even when the template hasn't changed.
+- Existing recipes use a three-way merge against the recorded template revision.
+- Local edits are preserved when the template recipe has not changed.
+- Nonoverlapping local and template edits are combined.
+- Missing managed recipes are restored when unchanged upstream.
 - Recipes you added yourself are kept.
-- Lines you added inside template recipes are kept.
-- When your edit and the template's edit collide, `pull` stops without changing anything.
+- Conflicting edits stop `pull` before any files are written.
 - Resolve the reported recipe against the template before retrying.
+- Use `check --drift` to find local recipe changes that normal sync preserves.
 
 ### github-settings.json
 
@@ -87,13 +90,28 @@ To manage a synced file manually, add its path to the project's `review` array i
 
 `template-sync.json` records the template revision used as the project's baseline.
 
+| Command                        | Use it to                                               |
+| ------------------------------ | ------------------------------------------------------- |
+| `template-sync check`          | List automatic sync changes and pending `REVIEW` paths. |
+| `template-sync pull --dry-run` | Preview what a normal sync would change.                |
+| `template-sync check --drift`  | Audit raw file differences from the current template.   |
+
 1. Run `template-sync check` to list affected files by status.
 2. Run `template-sync pull --dry-run` to preview automatic and upstream `REVIEW` diffs without writing files or advancing the revision.
 3. Apply relevant `REVIEW` changes manually.
 4. Run `template-sync pull`.
 5. Run `template-sync check` and confirm `in sync`.
 
-Run `template-sync check --drift` to show all local differences from the current template.
+- `in sync` means normal sync has no pending changes.
+- Preserved customizations can still differ from the current template.
+- Automatic sync changes fail `check`.
+- Review differences do not fail `check`.
+- Advancing the revision acknowledges review changes you applied or skipped.
+- `pull` preserves review files when the template deletes them.
+
+## Drift audit
+
+Run `template-sync check --drift` to inspect differences normal sync preserves.
 
 - All template-managed files are included.
 - Project review overrides are included.
@@ -102,11 +120,8 @@ Run `template-sync check --drift` to show all local differences from the current
 - The command never writes files.
 - Differences do not fail this informational audit.
 - Matching files produce `no drift differences`.
-
-- Advancing the revision acknowledges review changes, including changes you chose to skip.
-- Review differences do not fail `check`.
-- Automatic sync drift fails `check`.
-- `pull` preserves review files when the template deletes them.
+- Use the audit to choose changes to apply manually.
+- Use `pull --dry-run` to see which changes `pull` will apply.
 
 ## Apply repository settings
 

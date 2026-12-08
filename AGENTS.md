@@ -4,40 +4,31 @@
 
 ## Architecture
 
-- `src/main.rs`: entrypoint, argument parsing, and command dispatch.
+- `src/main.rs`: argument parsing and command dispatch.
 - `src/commands/`: one thin module per command.
 - `src/core/`: business logic.
 - `src/core/sync/pipeline.rs`: the only way to write, format and record a sync.
 - `src/libs/`: self-contained units that could be extracted into their own crate.
 - `src/utils/`: small generic helpers.
-- `tests/main.rs`: integration test entrypoint.
-- `tests/commands/`: tests that run the binary, one file per command.
-- `tests/utils/`: shared test helpers.
-- `tests/data/bin/`: fake `gh` and `nix` on PATH for all CLI tests.
-- `tests/data/failing/nix`: fake `nix` that fails.
+- Follow the layer rules in `scripts/architecture-check.nu`.
 
-## Layers
+## Tests
 
-- `main.rs` calls `commands` and `utils`.
-- `commands` calls `core` and `utils`.
-- `core` calls `libs` and `utils`.
-- `libs` calls `utils`.
-- `utils` calls nothing.
+- Add CLI tests in `tests/commands/` through `tests/main.rs`.
+- Reuse the binary helpers in `tests/utils/binary.rs`.
+- Use `tests/data/bin/` for fake commands on the CLI test PATH.
 
 ## Skill maintenance
 
 - `skills/template/SKILL.md` is the source of truth for the template skill.
-- Keep it up to date when CLI usage or template workflows change.
-- Keep the skill focused on usage rather than implementation details.
+- Update it when CLI usage or template workflows change.
+- Keep it focused on usage.
+- Run `just skill-sync` after editing it.
 - Do not edit the global copy directly.
-- `just skill-sync` Run after editing it.
 
 ## Development
 
-- Use `justfile` and `.just/` recipes for development tasks.
-- Run Cargo commands through `sandbox`.
-- `just check` verifies formatting and lint rules.
-- `just test` runs the test suite.
+- Use the development recipes in `justfile` and `.just/`.
 - Run `slop-detector` once before handing off completed code changes.
 
 ## Repository updates
