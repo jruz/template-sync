@@ -22,6 +22,18 @@ const OPTIONS: [&str; 11] = [
     "--non-interactive",
 ];
 
+const WOODPECKER_SETTINGS: &str = "\
+repo:
+  name: jruz/template-ts
+settings:
+  visibility: private
+secrets:
+  GITHUB_TOKEN:
+    data: ENC[fixture-token]
+    events: [tag, manual]
+    images: [release-image]
+";
+
 fn fake_workflow(root: &Path) {
     let script = r#"#!/bin/sh
 set -eu
@@ -31,6 +43,8 @@ case "${0##*/}:$1" in
     nix:develop) printf '%s\n' "$PWD" > "$NEW_FIXTURE/setup-directory" ;;
     woodpecker-cli:repo)
         if [ "$2" = sync ]; then printf '%s\n' 'jruz/project 123 false'; fi ;;
+    woodpecker-settings:apply)
+        cp woodpecker-settings.yaml "$NEW_FIXTURE/applied-woodpecker-settings.yaml" ;;
 esac
 "#;
     for tool in [
@@ -65,8 +79,7 @@ fn create(root: &Path) -> Output {
         .expect("run CLI")
 }
 
-#[test]
-fn creates_tracks_and_pushes_project_with_woodpecker() {
+fn workflow(settings: &str) -> tempfile::TempDir {
     let remotes = remotes();
     let root = remotes.path();
     let template = template_directory(&remotes);
@@ -77,30 +90,42 @@ fn creates_tracks_and_pushes_project_with_woodpecker() {
                 "github-settings.json",
                 r#"{"settings":{"allow_auto_merge":true},"branch_protection":{},"security":{"vulnerability-alerts":true}}"#,
             ),
-            (
-                "woodpecker-settings.yaml",
-                "repo:\n  name: jruz/template-ts\nsettings:\n  visibility: private\nsecrets:\n  TEST: encrypted\n",
-            ),
+            ("woodpecker-settings.yaml", settings),
         ],
     );
     commit_changes(&template);
     fake_workflow(root);
+    remotes
+}
+
+#[test]
+fn creates_tracks_and_pushes_project_with_woodpecker() {
+    let remotes = workflow(WOODPECKER_SETTINGS);
+    let root = remotes.path();
     let created = create(root);
     assert!(created.status.success(), "{}", stderr(&created));
     assert!(stdout(&created).contains("Woodpecker: enabled"));
     let project = root.join("project");
     let manifest = read(&project, "template-sync.json");
     assert!(manifest.contains(&template_revision(&remotes)));
-    assert!(manifest.contains("woodpecker-settings.yaml"));
+    assert!(!manifest.contains("woodpecker-settings.yaml"));
     let github = read(&project, "github-settings.json");
     assert!(github.contains("\"branch_protection\": null"));
     assert!(github.contains("\"allow_auto_merge\": false"));
     assert!(github.contains("\"vulnerability_alerts\": true"));
     let woodpecker = read(&project, "woodpecker-settings.yaml");
     assert!(woodpecker.contains("name: jruz/project"));
-    assert!(!woodpecker.contains("encrypted"));
+    let expected = WOODPECKER_SETTINGS.replace("jruz/template-ts", "jruz/project");
+    let expected: serde_json::Value = serde_norway::from_str(&expected).expect("expected settings");
+    let actual: serde_json::Value = serde_norway::from_str(&woodpecker).expect("project settings");
+    assert_eq!(actual, expected);
+    assert_eq!(read(root, "applied-woodpecker-settings.yaml"), woodpecker);
     let remote = root.join("project.git");
     assert_eq!(git(&remote, &["show", "HEAD:template-sync.json"]), manifest);
+    assert_eq!(
+        git(&remote, &["show", "HEAD:woodpecker-settings.yaml"]),
+        woodpecker
+    );
     let calls = read(root, "calls");
     assert_eq!(
         read(root, "setup-directory").trim(),
@@ -123,6 +148,44 @@ fn creates_tracks_and_pushes_project_with_woodpecker() {
     assert!(!duplicate.status.success());
     assert!(stderr(&duplicate).contains("destination already exists"));
     assert_eq!(read(root, "calls"), calls);
+}
+
+#[test]
+fn preserves_secrets_and_reviews_visibility_changes() {
+    let settings = WOODPECKER_SETTINGS.replace("visibility: private", "visibility: public");
+    let remotes = workflow(&settings);
+    let root = remotes.path();
+    let created = create(root);
+    assert!(created.status.success(), "{}", stderr(&created));
+    let project = root.join("project");
+    let manifest = read(&project, "template-sync.json");
+    assert!(manifest.contains("woodpecker-settings.yaml"));
+    let expected = WOODPECKER_SETTINGS.replace("jruz/template-ts", "jruz/project");
+    let expected: serde_json::Value = serde_norway::from_str(&expected).expect("expected settings");
+    let applied = read(root, "applied-woodpecker-settings.yaml");
+    let actual: serde_json::Value = serde_norway::from_str(&applied).expect("applied settings");
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn creates_projects_without_template_secrets() {
+    let base = "repo:\n  name: jruz/template-ts\nsettings:\n  visibility: private\n";
+    for secrets in ["", "secrets: {}\n"] {
+        let settings = format!("{base}{secrets}");
+        let remotes = workflow(&settings);
+        let root = remotes.path();
+        let created = create(root);
+        assert!(created.status.success(), "{}", stderr(&created));
+        let project = root.join("project");
+        let manifest = read(&project, "template-sync.json");
+        assert!(!manifest.contains("woodpecker-settings.yaml"));
+        let expected = settings.replace("jruz/template-ts", "jruz/project");
+        let expected: serde_json::Value =
+            serde_norway::from_str(&expected).expect("expected settings");
+        let applied = read(root, "applied-woodpecker-settings.yaml");
+        let actual: serde_json::Value = serde_norway::from_str(&applied).expect("applied settings");
+        assert_eq!(actual, expected);
+    }
 }
 
 #[test]

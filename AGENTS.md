@@ -23,7 +23,7 @@
 - `skills/template/SKILL.md` is the source of truth for the template skill.
 - Update it when CLI usage or template workflows change.
 - Keep it focused on usage.
-- Run `just skill-sync` after editing it.
+- `just skill-sync` updates the shared copy after editing it.
 - Do not edit the global copy directly.
 
 ## Development

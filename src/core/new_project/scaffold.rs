@@ -79,15 +79,11 @@ fn woodpecker(root: &Path, project: &Project, repository: &str) -> Result<bool, 
     let review_visibility = visibility != Some(desired);
     let settings_update = serde_json::json!({"visibility": desired});
     extend(settings, settings_update);
-    let review_secrets = config
-        .get("secrets")
-        .and_then(serde_json::Value::as_object)
-        .is_some_and(|entries| !entries.is_empty());
-    let identity = serde_json::json!({"repo": {"name": repository}, "secrets": {}});
+    let identity = serde_json::json!({"repo": {"name": repository}});
     extend(config, identity);
     let updated = serde_norway::to_string(&document)?;
     std::fs::write(path, updated)?;
-    Ok(review_secrets || review_visibility)
+    Ok(review_visibility)
 }
 
 fn rust(root: &Path, name: &str) -> Result<(), Error> {

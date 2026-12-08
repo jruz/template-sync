@@ -167,7 +167,6 @@ template-sync new PROJECT --owner jruz --template rust --visibility private \
 - TypeScript setup needs Nix and Docker to install dependencies through sandboxed `pnpm`.
 - Woodpecker is always activated before the first project push.
 - The command commits and pushes the generated project to the default branch.
-- Release secrets are not copied or provisioned.
-- Changes to visibility or secrets make Woodpecker settings review-only during sync.
+- Choosing a different visibility from the template makes Woodpecker settings review-only during sync.
 - If provisioning stops, inspect the remote and local checkout before finishing setup.
 - The command does not delete partial repositories.
