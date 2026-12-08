@@ -17,10 +17,12 @@ Use `template-sync --help` and `template-sync <command> --help` to discover comm
 
 - `pull` leaves `REVIEW` files untouched.
 - Recording the revision acknowledges review changes you applied or skipped.
-- Automatic changes fail `check`; review differences do not.
+- Automatic changes fail `check`.
+- Review differences do not fail `check`.
 - `in sync` means no pending sync changes, not identical template contents.
 - Use `template-sync check --drift` to audit raw differences, including preserved customizations.
-- Drift is informational; use `pull --dry-run` to see what sync will apply.
+- Drift is informational.
+- Use `pull --dry-run` to see what sync will apply.
 
 ## Keep a path manual
 
@@ -63,5 +65,7 @@ template-sync new PROJECT --owner jruz --template rust --visibility private \
 
 - Use `--template typescript` for TypeScript projects.
 - Pass `--description ''` or `--topics ''` to leave those fields empty.
-- Get approval before using `--yes`; it approves remote creation, settings application and the initial push.
-- If creation fails, inspect the remote repository and local checkout before retrying; partial repositories are not deleted.
+- Get approval before using `--yes`.
+- `--yes` approves remote creation, settings application and the initial push.
+- If creation fails, inspect the remote repository and local checkout before retrying.
+- Partial repositories are not deleted.
