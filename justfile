@@ -23,6 +23,7 @@ install:
 
 test:
     just rust::test
+    just nushell::test
 
 run *ARGS='':
     just rust::run {{ ARGS }}
@@ -67,3 +68,5 @@ update-repositories-prs:
 [positional-arguments]
 update-repositories-report *PIPELINE:
     nu scripts/update-repositories.nu report "$@"
+
+mod nushell '.just/nushell.just'
