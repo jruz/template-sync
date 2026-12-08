@@ -93,11 +93,15 @@ To manage a synced file manually, add its path to the project's `review` array i
 4. Run `template-sync pull`.
 5. Run `template-sync check` and confirm `in sync`.
 
-Run `template-sync check --review` to compare only local review-mode files with the current template, even after pulling.
+Run `template-sync check --drift` to show all local differences from the current template.
 
-- Files you place in review mode through project overrides are included.
-- The command ignores automatic sync drift.
-- If the review files match, it prints `no review differences`.
+- All template-managed files are included.
+- Project review overrides are included.
+- Diffs compare file contents directly without merging or consulting the recorded revision.
+- Project customizations appear in the diffs.
+- The command never writes files.
+- Differences do not fail this informational audit.
+- Matching files produce `no drift differences`.
 
 - Advancing the revision acknowledges review changes, including changes you chose to skip.
 - Review differences do not fail `check`.

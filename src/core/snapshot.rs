@@ -61,15 +61,12 @@ fn read_in(root: &Path, path: &str) -> Result<Option<String>, Error> {
 fn entry_finding(
     project: &Path,
     template: &Path,
-    base: Option<&Path>,
+    base: &Path,
     entry: &manifest::Entry,
 ) -> Result<compare::Finding, Error> {
     let template_path = template.join(&entry.path);
     let template_text = read(&template_path)?;
-    let baseline = match base {
-        Some(root) => read_in(root, &entry.path)?,
-        None => None,
-    };
+    let baseline = read_in(base, &entry.path)?;
     let local = read_in(project, &entry.path)?;
     let contents = compare::Contents {
         base: baseline.as_deref(),
@@ -102,17 +99,16 @@ pub fn findings(
     config: &manifest::Project,
 ) -> Result<Vec<compare::Finding>, Error> {
     let template_manifest = manifest::load(roots.template)?;
-    let base = Some(roots.base);
     let current = manifest::entries(&template_manifest, roots.template, config)?
         .iter()
-        .map(|entry| entry_finding(roots.project, roots.template, base, entry))
+        .map(|entry| entry_finding(roots.project, roots.template, roots.base, entry))
         .collect::<Result<Vec<_>, _>>()?;
     let gone = removals(roots, config)?;
     let all = current.into_iter().chain(gone).collect();
     Ok(all)
 }
 
-pub fn review_findings(
+pub fn drift_findings(
     project: &Path,
     template: &Path,
     config: &manifest::Project,
@@ -120,7 +116,13 @@ pub fn review_findings(
     let template_manifest = manifest::load(template)?;
     manifest::entries(&template_manifest, template, config)?
         .iter()
-        .filter(|entry| entry.strategy == manifest::Strategy::Review)
-        .map(|entry| entry_finding(project, template, None, entry))
+        .map(|entry| {
+            let template_path = template.join(&entry.path);
+            let upstream = read(&template_path)?;
+            let local = read_in(project, &entry.path)?;
+            let project_text = local.as_deref();
+            let finding = compare::drift_finding(entry, &upstream, project_text);
+            Ok(finding)
+        })
         .collect()
 }

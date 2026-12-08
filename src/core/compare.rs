@@ -250,6 +250,21 @@ pub fn removal(entry: &manifest::Entry, project: &str) -> Finding {
     }
 }
 
+pub fn drift_finding(entry: &manifest::Entry, template: &str, project: Option<&str>) -> Finding {
+    let (before, status) = match project {
+        Some(text) => (text, status(text != template)),
+        None => ("", Status::Missing),
+    };
+    Finding {
+        content: template.to_owned(),
+        detail: Detail::Text,
+        diff: unified_diff(&entry.path, before, template),
+        path: entry.path.clone(),
+        status,
+        strategy: entry.strategy.clone(),
+    }
+}
+
 pub fn finding(entry: &manifest::Entry, contents: &Contents<'_>) -> Result<Finding, Error> {
     let template = contents.template;
     if entry.strategy == manifest::Strategy::Review

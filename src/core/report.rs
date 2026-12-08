@@ -231,17 +231,26 @@ pub fn files(findings: &[compare::Finding], style: Style) -> String {
     listed
 }
 
-#[must_use]
-pub fn diffs(findings: &[compare::Finding], style: Style) -> String {
+fn diff_report(findings: &[compare::Finding], style: Style, matching: &str) -> String {
     let blocks = findings
         .iter()
         .filter(|finding| !is_matching(finding))
         .map(|finding| diff_block(style, finding))
         .collect::<Vec<_>>();
     if blocks.is_empty() {
-        return "nothing to update\n".to_owned();
+        return matching.to_owned();
     }
     blocks.join("\n")
+}
+
+#[must_use]
+pub fn diffs(findings: &[compare::Finding], style: Style) -> String {
+    diff_report(findings, style, "nothing to update\n")
+}
+
+#[must_use]
+pub fn drift(findings: &[compare::Finding], style: Style) -> String {
+    diff_report(findings, style, "no drift differences\n")
 }
 
 #[must_use]

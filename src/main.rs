@@ -18,9 +18,9 @@ enum Command {
     Check {
         #[arg(
             long,
-            help = "Compare only local review-mode files with the current template"
+            help = "Show all local differences from the current template without merging"
         )]
-        review: bool,
+        drift: bool,
     },
     #[command(about = "Make the project follow the template that matches its files")]
     Init,
@@ -71,7 +71,7 @@ enum Error {
 
 fn run(command: Command, style: Style) -> Result<Output, Error> {
     let output = match command {
-        Command::Check { review } => check::run(review, style)?,
+        Command::Check { drift } => check::run(drift, style)?,
         Command::Init => init::run()?,
         Command::New(arguments) => new::run(arguments)?,
         Command::Pull { dry_run } => pull::run(dry_run, style)?,

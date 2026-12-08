@@ -33,7 +33,7 @@ fn rejects_the_removed_update_command() {
 }
 
 #[test]
-fn describes_check_and_explicit_review() {
+fn describes_check_and_drift() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let root = directory.path();
     let output = run(root, root, &["check", "--help"]);
@@ -41,6 +41,18 @@ fn describes_check_and_explicit_review() {
     let help = stdout(&output);
     assert!(help.starts_with("List affected files by status\n"));
     assert!(
-        help.contains("--review  Compare only local review-mode files with the current template")
+        help.contains(
+            "--drift  Show all local differences from the current template without merging"
+        )
     );
+    assert!(!help.contains("--review"));
+}
+
+#[test]
+fn rejects_the_removed_review_flag() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let root = directory.path();
+    let output = run(root, root, &["check", "--review"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("unexpected argument '--review'"));
 }
