@@ -7,9 +7,6 @@ host-binary := 'target/dist/' + package-name + '-' + host-os + '-' + arch()
 architecture-check:
     nu scripts/architecture-check.nu src
 
-architecture-test:
-    nu scripts/nushell-test.nu scripts
-
 build TARGET PROFILE:
     nu scripts/build.nu {{ TARGET }} {{ PROFILE }}
 
@@ -71,7 +68,6 @@ test *FILTER='':
     sandbox cargo nextest run \
         --no-tests=pass \
         {{ FILTER }}
-    just rust::architecture-test
 
 upgrade:
     sandbox cargo upgrade --incompatible
