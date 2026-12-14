@@ -7,7 +7,7 @@ edition = "2024"
 clap = { version = "=4.6.9", features = ["derive"] }
 diffy = "=0.5.2"
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.156", features = ["preserve_order"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 serde_norway = "=0.9.42"
 similar = "=3.2.1"
 tempfile = "=3.27.0"
