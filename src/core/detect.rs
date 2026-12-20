@@ -7,7 +7,7 @@ const MARKERS: [(&str, &str); 2] = [
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("cannot pick a template, expected one of {}", markers().join(", "))]
+    #[error("cannot pick a template, expected one of {}; for a new project run `template-sync new`", markers().join(", "))]
     Unknown,
 }
 

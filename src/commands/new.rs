@@ -7,8 +7,7 @@ use crate::utils::output::Output;
 pub struct Arguments {
     #[arg(long, help = "GitHub description (pass an empty string for none)")]
     description: Option<String>,
-    #[arg(value_name = "NAME")]
-    name: String,
+
     #[arg(long, help = "Require all options and never prompt")]
     non_interactive: bool,
     #[arg(long)]
@@ -33,6 +32,8 @@ pub struct Arguments {
 pub enum Error {
     #[error("pass --yes to approve non-interactive creation")]
     ApprovalRequired,
+    #[error("current directory has no valid project name")]
+    Directory,
     #[error("end of input while waiting for {0}")]
     EndOfInput(&'static str),
     #[error("invalid {0}: {1}")]
@@ -100,7 +101,11 @@ where
     }
 }
 
-fn request(arguments: Arguments, interactive: bool) -> Result<project::Project, Error> {
+fn request(
+    arguments: Arguments,
+    interactive: bool,
+    name: String,
+) -> Result<project::Project, Error> {
     let owner = option(arguments.owner, "--owner", "GitHub owner", interactive)?;
     let template = choice(
         arguments.template,
@@ -126,14 +131,7 @@ fn request(arguments: Arguments, interactive: bool) -> Result<project::Project, 
         "Topics (comma-separated, blank for none)",
         interactive,
     )?;
-    let project = project::validate(
-        arguments.name,
-        owner,
-        template,
-        visibility,
-        description,
-        &topics,
-    )?;
+    let project = project::validate(name, owner, template, visibility, description, &topics)?;
     Ok(project)
 }
 
@@ -155,14 +153,17 @@ fn stopped(text: String) -> Output {
 pub fn run(arguments: Arguments) -> Result<Output, Error> {
     let interactive = !arguments.non_interactive && io::stdin().is_terminal();
     let yes = arguments.yes;
-    let project = request(arguments, interactive)?;
+    let destination = std::env::current_dir()?;
+    let name = destination
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or(Error::Directory)?
+        .to_owned();
+    let project = request(arguments, interactive, name)?;
     if !interactive && !yes {
         return Err(Error::ApprovalRequired);
     }
-    let parent = std::env::current_dir()?;
-    let name = project::name(&project);
-    let destination = parent.join(name);
-    provision::check_destination(&destination)?;
+    provision::check_current(&destination)?;
     let repository = project::repository(&project);
     let visibility = project::visibility(&project);
     let template = project::template(&project);
@@ -178,7 +179,7 @@ pub fn run(arguments: Arguments) -> Result<Output, Error> {
         let output = stopped(text);
         return Ok(output);
     }
-    let setup = provision::prepare(&project, &parent, destination)?;
+    let setup = provision::prepare(&project, destination)?;
     let root = provision::destination(&setup);
     let plan = provision::settings_plans(root)?;
     writeln!(stderr, "{plan}")?;
@@ -194,11 +195,10 @@ pub fn run(arguments: Arguments) -> Result<Output, Error> {
         return Ok(output);
     }
     let commit = provision::finish(&setup)?;
-    let verification = provision::settings_plans(root)?;
-    writeln!(stderr, "{verification}")?;
+    let secrets = provision::verify(&setup, &repository)?;
     let path = root.display();
     let text = format!(
-        "Created https://github.com/{repository}\nClone: {path}\nWoodpecker: enabled\nCommit: {commit}\n"
+        "Created https://github.com/{repository}\nClone: {path}\nGitHub settings: verified\nWoodpecker: enabled\nWoodpecker settings: verified\nSecrets: {secrets}\nPushed commit: {commit}\n"
     );
     Ok(Output {
         success: true,

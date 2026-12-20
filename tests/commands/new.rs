@@ -41,7 +41,10 @@ printf '%s %s\n' "${0##*/}" "$*" >> "$NEW_FIXTURE/calls"
 case "${0##*/}:$1" in
     gh:repo) git clone --bare "$NEW_FIXTURE/template-ts.git" "$NEW_FIXTURE/project.git" ;;
     nix:develop) printf '%s\n' "$PWD" > "$NEW_FIXTURE/setup-directory" ;;
+    github-settings:plan) echo 'GitHub settings are up to date' ;;
+    woodpecker-settings:plan) echo 'No changes needed. Configuration is up to date.' ;;
     woodpecker-cli:repo)
+        if [ "$2" = secret ] && [ ! -f "$NEW_FIXTURE/missing" ]; then echo GITHUB_TOKEN; fi
         if [ "$2" = sync ]; then printf '%s\n' 'jruz/project 123 false'; fi ;;
     woodpecker-settings:apply)
         cp woodpecker-settings.yaml "$NEW_FIXTURE/applied-woodpecker-settings.yaml" ;;
@@ -62,9 +65,11 @@ esac
 }
 
 fn create(root: &Path) -> Output {
+    let cwd = root.join("project");
+    std::fs::create_dir_all(&cwd).expect("project directory");
     let path = env::path();
     let location = root.display();
-    command(root, root)
+    command(&cwd, root)
         .env("PATH", format!("{location}:{path}"))
         .env("NEW_FIXTURE", root)
         .env("GIT_CONFIG_COUNT", "2")
@@ -73,7 +78,7 @@ fn create(root: &Path) -> Output {
             format!("url.file://{location}/.insteadOf"),
         )
         .env("GIT_CONFIG_VALUE_1", "git@github.com:jruz/")
-        .args(["new", "project", "--yes"])
+        .args(["new", "--yes"])
         .args(OPTIONS)
         .output()
         .expect("run CLI")
@@ -146,8 +151,36 @@ fn creates_tracks_and_pushes_project_with_woodpecker() {
     assert!(calls.contains("github-settings push\n"));
     let duplicate = create(root);
     assert!(!duplicate.status.success());
-    assert!(stderr(&duplicate).contains("destination already exists"));
+    assert!(stderr(&duplicate).contains("requires an empty directory"));
     assert_eq!(read(root, "calls"), calls);
+}
+
+#[test]
+fn creates_here_without_publishing_plan() {
+    let remotes = workflow(WOODPECKER_SETTINGS);
+    let root = remotes.path();
+    let project = root.join("project");
+    std::fs::create_dir_all(&project).expect("project");
+    write_all(&project, &[("PLAN.md", "local")]);
+    let output = create(root);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("Secrets: verified GITHUB_TOKEN"));
+    assert_eq!(read(&project, "PLAN.md"), "local");
+    assert_eq!(git(&project, &["ls-files", "PLAN.md"]), "");
+    let calls = read(root, "calls");
+    let duplicate = create(root);
+    assert!(stderr(&duplicate).contains("requires an empty directory"));
+    assert_eq!(read(root, "calls"), calls);
+}
+
+#[test]
+fn rejects_missing_remote_secret_after_successful_apply() {
+    let remotes = workflow(WOODPECKER_SETTINGS);
+    let root = remotes.path();
+    write_all(root, &[("missing", "")]);
+    let output = create(root);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("missing Woodpecker secret: GITHUB_TOKEN"));
 }
 
 #[test]
@@ -190,21 +223,25 @@ fn creates_projects_without_template_secrets() {
 
 #[test]
 fn requires_flags_and_approval_without_a_terminal() {
-    let workspace = tempfile::tempdir().expect("temporary directory");
+    let workspace = tempfile::Builder::new()
+        .prefix("project")
+        .tempdir()
+        .expect("temporary directory");
     let root = workspace.path();
-    let missing = run(
-        root,
-        root,
-        &["new", "project", "--non-interactive", "--yes"],
-    );
+    let missing = run(root, root, &["new", "--non-interactive", "--yes"]);
     assert!(!missing.status.success());
     assert!(stderr(&missing).contains("missing --owner"));
     let not_approved = command(root, root)
-        .args(["new", "project"])
+        .arg("new")
         .args(OPTIONS)
         .output()
         .expect("run CLI");
     assert!(!not_approved.status.success());
     assert!(stderr(&not_approved).contains("pass --yes"));
+    for path in [".", "project"] {
+        let rejected = run(root, root, &["new", path]);
+        assert!(!rejected.status.success());
+        assert!(stderr(&rejected).contains("unexpected argument"));
+    }
     assert!(!root.join("project").exists());
 }

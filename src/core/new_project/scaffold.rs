@@ -57,6 +57,21 @@ fn github(root: &Path, project: &Project, repository: &str) -> Result<(), Error>
     save_json(&path, &document)
 }
 
+pub fn secret_names(root: &Path) -> Result<Vec<String>, Error> {
+    let path = root.join(woodpecker_settings::FILE);
+    let text = std::fs::read_to_string(path)?;
+    let document = serde_norway::from_str::<serde_json::Value>(&text)?;
+    let names = match document.get("secrets") {
+        None => Vec::new(),
+        Some(serde_json::Value::Object(entries)) => entries.keys().cloned().collect(),
+        Some(_) => {
+            let error = Error::Invalid("Woodpecker secrets");
+            return Err(error);
+        }
+    };
+    Ok(names)
+}
+
 fn woodpecker(root: &Path, project: &Project, repository: &str) -> Result<bool, Error> {
     let path = root.join(woodpecker_settings::FILE);
     let text = std::fs::read_to_string(&path)?;

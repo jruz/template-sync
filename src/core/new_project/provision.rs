@@ -1,3 +1,4 @@
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -11,12 +12,13 @@ use crate::utils::process;
 #[derive(Debug)]
 pub struct Prepared {
     destination: PathBuf,
+    secrets: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("destination already exists: {0}")]
-    Destination(PathBuf),
+    #[error("{0} settings still differ after provisioning; run {1} plan")]
+    Drift(&'static str, &'static str),
     #[error(transparent)]
     Formatter(#[from] formatter::Error),
     #[error(transparent)]
@@ -25,6 +27,10 @@ pub enum Error {
     InvalidRepo(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
+    #[error("missing Woodpecker secret: {0}")]
+    MissingSecret(String),
+    #[error("new requires an empty directory or only PLAN.md; found {0}")]
+    Occupied(PathBuf),
     #[error("setup stopped; inspect {0} and {1} before retrying")]
     Partial(String, PathBuf, #[source] Box<Self>),
     #[error(transparent)]
@@ -39,22 +45,20 @@ pub enum Error {
     Undiscovered(String),
 }
 
-pub fn check_destination(path: &Path) -> Result<(), Error> {
-    let path = path.to_path_buf();
-    match path.symlink_metadata() {
-        Ok(_) => {
-            let error = Error::Destination(path);
-            Err(error)
+pub fn check_current(path: &Path) -> Result<(), Error> {
+    for entry in path.read_dir()? {
+        let entry = entry?;
+        if entry.file_name() == "PLAN.md"
+            && entry.path().is_file()
+            && !entry.file_type()?.is_symlink()
+        {
+            continue;
         }
-        Err(error) => {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                Ok(())
-            } else {
-                let error = Error::Io(error);
-                Err(error)
-            }
-        }
+        let occupied = entry.path();
+        let error = Error::Occupied(occupied);
+        return Err(error);
     }
+    Ok(())
 }
 
 pub fn destination(setup: &Prepared) -> &Path {
@@ -139,18 +143,41 @@ fn setup_project(template: project::Template, root: &Path) -> Result<(), Error> 
     Ok(())
 }
 
+fn clone_here(path: &Path, remote: &str) -> Result<(), Error> {
+    let staging = tempfile::tempdir_in(path)?;
+    let checkout = staging.path();
+    process::run("git", &["clone", "--", remote, "."], checkout)?;
+    for entry in checkout.read_dir()? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let target = path.join(name);
+        if target.try_exists()? {
+            let error = Error::Occupied(target);
+            return Err(error);
+        }
+        let source = entry.path();
+        std::fs::rename(source, target)?;
+    }
+    let exclude = path.join(".git/info/exclude");
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(exclude)?;
+    std::io::Write::write_all(&mut file, b"\n/PLAN.md\n")?;
+    Ok(())
+}
+
 fn clone_and_activate(
     project: &Project,
-    parent: &Path,
+
     path: &Path,
     repository: &str,
     revision: &str,
     tree: &str,
 ) -> Result<(), Error> {
     let remote = format!("git@github.com:{repository}.git");
-    wait_for_branch(parent, &remote)?;
-    let name = project::name(project);
-    process::run("git", &["clone", "--", &remote, name], parent)?;
+    wait_for_branch(path, &remote)?;
+    clone_here(path, &remote)?;
     let actual = process::run("git", &["show", "-s", "--format=%T", "HEAD"], path)?;
     if actual != tree {
         return Err(Error::TemplateChanged);
@@ -172,25 +199,26 @@ fn clone_and_activate(
     Ok(())
 }
 
-pub fn prepare(project: &Project, parent: &Path, destination: PathBuf) -> Result<Prepared, Error> {
+pub fn prepare(project: &Project, destination: PathBuf) -> Result<Prepared, Error> {
     for helper in [
         "github-settings",
         "nix",
         "woodpecker-cli",
         "woodpecker-settings",
     ] {
-        process::run(helper, &["--version"], parent)?;
+        process::run(helper, &["--version"], &destination)?;
     }
     let template = project::template(project);
     let setup_tool = match template {
         project::Template::Rust => "just",
         project::Template::Typescript => "nix",
     };
-    process::run(setup_tool, &["--version"], parent)?;
+    process::run(setup_tool, &["--version"], &destination)?;
     let template = project::template_repository(template);
     let checkout = source::clone(template)?;
     let revision = source::head(&checkout)?;
     let snapshot = checkout.path();
+    let secrets = scaffold::secret_names(snapshot)?;
     let tree = process::run("git", &["show", "-s", "--format=%T", "HEAD"], snapshot)?;
     let repository = project::repository(project);
     let visibility = project::visibility(project);
@@ -205,24 +233,76 @@ pub fn prepare(project: &Project, parent: &Path, destination: PathBuf) -> Result
             template,
             &visibility,
         ],
-        parent,
+        &destination,
     )?;
-    if let Err(source) =
-        clone_and_activate(project, parent, &destination, &repository, &revision, &tree)
-    {
+    if let Err(source) = clone_and_activate(project, &destination, &repository, &revision, &tree) {
         let source = Box::new(source);
         let error = Error::Partial(repository, destination, source);
         return Err(error);
     }
-    Ok(Prepared { destination })
+    Ok(Prepared {
+        destination,
+        secrets,
+    })
+}
+
+pub fn verify(setup: &Prepared, repository: &str) -> Result<String, Error> {
+    let root = destination(setup);
+    let args = [
+        "repo",
+        "secret",
+        "ls",
+        "--format",
+        "{{ .Name }}",
+        repository,
+    ];
+    let deployed = process::run("woodpecker-cli", &args, root)?;
+    let local = scaffold::secret_names(root)?;
+    for name in &setup.secrets {
+        if !local.contains(name) || !deployed.lines().any(|entry| entry == name) {
+            let name = name.clone();
+            let error = Error::MissingSecret(name);
+            return Err(error);
+        }
+    }
+    let github = process::run("github-settings", &["plan"], root)?;
+    if github != "GitHub settings are up to date" {
+        let error = Error::Drift("GitHub", "github-settings");
+        return Err(error);
+    }
+    let woodpecker = process::run("woodpecker-settings", &["plan"], root)?;
+    if !woodpecker.ends_with("No changes needed. Configuration is up to date.") {
+        let error = Error::Drift("Woodpecker", "woodpecker-settings");
+        return Err(error);
+    }
+    let secrets = if setup.secrets.is_empty() {
+        "none declared".to_owned()
+    } else {
+        format!("verified {}", setup.secrets.join(", "))
+    };
+    Ok(secrets)
 }
 
 pub fn finish(setup: &Prepared) -> Result<String, Error> {
     let root = destination(setup);
     process::run("woodpecker-settings", &["apply"], root)?;
     git::commit_all(root, "[feat] Project: Initialize from template")?;
-    process::run("git", &["push", "origin", "HEAD"], root)?;
-    process::run("github-settings", &["push"], root)?;
+    let temporary = tempfile::tempdir_in(root)?;
+    let path = temporary.path().display();
+    let tmpdir = format!("TMPDIR={path}");
+    process::run("env", &[&tmpdir, "git", "push", "origin", "HEAD"], root)?;
+    if let Err(error) = process::run("github-settings", &["push"], root) {
+        let plan = process::run("github-settings", &["plan"], root)?;
+        if plan != "GitHub settings are up to date" {
+            let failure = Error::Process(error);
+            return Err(failure);
+        }
+        let mut stderr = std::io::stderr();
+        writeln!(
+            stderr,
+            "warning: {error}\nGitHub settings verified on recheck"
+        )?;
+    }
     let commit = git::head(root)?;
     Ok(commit)
 }

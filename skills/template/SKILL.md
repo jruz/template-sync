@@ -54,18 +54,25 @@ Add paths to the project's `review` array in `template-sync.json`:
 
 ## Create a project
 
-Run `template-sync new PROJECT` from the parent directory for interactive creation.
+Use `template-sync new` for new projects, including requests to initialize from a template.
+Reserve `init` for adopting existing projects. Never scaffold manually.
 
-For automation, supply every option:
+1. Propose the repository name, owner, template, visibility, description and topics together.
+2. Get one approval covering GitHub creation, settings, Woodpecker activation, template secret deployment, commit and push.
+3. Run this from the empty project directory or one containing only `PLAN.md`.
 
 ```sh
-template-sync new PROJECT --owner jruz --template rust --visibility private \
+template-sync new --owner jruz --template rust --visibility private \
   --description 'Project description' --topics cli,rust --non-interactive --yes
 ```
 
-- Use `--template typescript` for TypeScript projects.
-- Pass `--description ''` or `--topics ''` to leave those fields empty.
-- Get approval before using `--yes`.
-- `--yes` approves remote creation, settings application and the initial push.
-- If creation fails, inspect the remote repository and local checkout before retrying.
-- Partial repositories are not deleted.
+- Use the current folder name as the repository name.
+- Use `--template typescript` for TypeScript.
+- Pass empty strings for an intentionally blank description or topics.
+- On failure inspect the local checkout and remote before retrying.
+
+Confirm the settings and expected secret names in the result.
+Run `template-sync check` inside the project.
+
+Watch Woodpecker for the pushed commit.
+Report the repository URL, settings, secrets by name, sync status and CI result.

@@ -60,5 +60,5 @@ fn refuses_projects_without_markers() {
     let root = directory.path();
     let output = run(root, origin, &["init"]);
     assert!(!output.status.success());
-    assert!(stderr(&output).contains("cannot pick a template"));
+    assert!(stderr(&output).contains("template-sync new"));
 }
