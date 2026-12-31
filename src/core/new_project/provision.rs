@@ -9,6 +9,12 @@ use crate::core::source;
 use crate::libs::git;
 use crate::utils::process;
 
+#[derive(Debug, Clone, Copy)]
+pub enum Layout {
+    Bare,
+    Standard,
+}
+
 #[derive(Debug)]
 pub struct Prepared {
     destination: PathBuf,
@@ -158,26 +164,52 @@ fn clone_here(path: &Path, remote: &str) -> Result<(), Error> {
         let source = entry.path();
         std::fs::rename(source, target)?;
     }
+    Ok(())
+}
+
+fn clone_bare(path: &Path, remote: &str) -> Result<(), Error> {
+    process::run("git", &["clone", "--bare", "--", remote, ".git"], path)?;
+    let fetch = "+refs/heads/*:refs/remotes/origin/*";
+    process::run("git", &["config", "remote.origin.fetch", fetch], path)?;
+    process::run("git", &["fetch", "origin"], path)?;
+    process::run("git", &["worktree", "add", "main", "main"], path)?;
+    let upstream = ["branch", "--set-upstream-to=origin/main", "main"];
+    process::run("git", &upstream, path)?;
+    Ok(())
+}
+
+fn checkout(path: &Path, repository: &str, layout: Layout) -> Result<PathBuf, Error> {
+    let remote = format!("git@github.com:{repository}.git");
+    wait_for_branch(path, &remote)?;
+    let root = match layout {
+        Layout::Standard => {
+            clone_here(path, &remote)?;
+            path.to_owned()
+        }
+        Layout::Bare => {
+            clone_bare(path, &remote)?;
+            path.join("main")
+        }
+    };
     let exclude = path.join(".git/info/exclude");
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(exclude)?;
     std::io::Write::write_all(&mut file, b"\n/PLAN.md\n")?;
-    Ok(())
+    Ok(root)
 }
 
 fn clone_and_activate(
     project: &Project,
-
-    path: &Path,
+    destination: &Path,
+    layout: Layout,
     repository: &str,
     revision: &str,
     tree: &str,
-) -> Result<(), Error> {
-    let remote = format!("git@github.com:{repository}.git");
-    wait_for_branch(path, &remote)?;
-    clone_here(path, &remote)?;
+) -> Result<PathBuf, Error> {
+    let root = checkout(destination, repository, layout)?;
+    let path = root.as_path();
     let actual = process::run("git", &["show", "-s", "--format=%T", "HEAD"], path)?;
     if actual != tree {
         return Err(Error::TemplateChanged);
@@ -196,10 +228,10 @@ fn clone_and_activate(
     formatter::files(path, &files)?;
     setup_project(template, path)?;
     activate(path, repository)?;
-    Ok(())
+    Ok(root)
 }
 
-pub fn prepare(project: &Project, destination: PathBuf) -> Result<Prepared, Error> {
+pub fn prepare(project: &Project, destination: PathBuf, layout: Layout) -> Result<Prepared, Error> {
     for helper in [
         "github-settings",
         "nix",
@@ -235,11 +267,13 @@ pub fn prepare(project: &Project, destination: PathBuf) -> Result<Prepared, Erro
         ],
         &destination,
     )?;
-    if let Err(source) = clone_and_activate(project, &destination, &repository, &revision, &tree) {
-        let source = Box::new(source);
-        let error = Error::Partial(repository, destination, source);
-        return Err(error);
-    }
+    let destination =
+        clone_and_activate(project, &destination, layout, &repository, &revision, &tree).map_err(
+            |source| {
+                let source = Box::new(source);
+                Error::Partial(repository, destination, source)
+            },
+        )?;
     Ok(Prepared {
         destination,
         secrets,

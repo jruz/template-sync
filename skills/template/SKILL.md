@@ -67,6 +67,8 @@ template-sync new --owner jruz --template rust --visibility private \
 ```
 
 - Use the current folder name as the repository name.
+- Add `--bare` to store the repository in `.git/` and check out `main/`.
+- Run project commands from `main/` after bare creation.
 - Use `--template typescript` for TypeScript.
 - Pass empty strings for an intentionally blank description or topics.
 - On failure inspect the local checkout and remote before retrying.

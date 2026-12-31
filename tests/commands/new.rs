@@ -65,6 +65,10 @@ esac
 }
 
 fn create(root: &Path) -> Output {
+    create_with(root, &[])
+}
+
+fn create_with(root: &Path, flags: &[&str]) -> Output {
     let cwd = root.join("project");
     std::fs::create_dir_all(&cwd).expect("project directory");
     let path = env::path();
@@ -79,6 +83,7 @@ fn create(root: &Path) -> Output {
         )
         .env("GIT_CONFIG_VALUE_1", "git@github.com:jruz/")
         .args(["new", "--yes"])
+        .args(flags)
         .args(OPTIONS)
         .output()
         .expect("run CLI")
@@ -165,12 +170,51 @@ fn creates_here_without_publishing_plan() {
     let output = create(root);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(stdout(&output).contains("Secrets: verified GITHUB_TOKEN"));
+    assert_eq!(
+        git(&project, &["rev-parse", "--is-bare-repository"]),
+        "false\n"
+    );
     assert_eq!(read(&project, "PLAN.md"), "local");
     assert_eq!(git(&project, &["ls-files", "PLAN.md"]), "");
     let calls = read(root, "calls");
     let duplicate = create(root);
     assert!(stderr(&duplicate).contains("requires an empty directory"));
     assert_eq!(read(root, "calls"), calls);
+}
+
+#[test]
+fn creates_bare_repository_with_tracking_main_worktree() {
+    let remotes = workflow(WOODPECKER_SETTINGS);
+    let root = remotes.path();
+    let template = template_directory(&remotes);
+    git(&template, &["branch", "-M", "main"]);
+    let project = root.join("project");
+    write_all(&project, &[("PLAN.md", "local")]);
+    let output = create_with(root, &["--bare"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(read(&project, "PLAN.md"), "local");
+    assert_eq!(
+        git(&project, &["rev-parse", "--is-bare-repository"]),
+        "true\n"
+    );
+    assert!(!project.join("template-sync.json").exists());
+    let main = project.join("main");
+    assert_eq!(
+        git(&main, &["rev-parse", "--git-common-dir"]).trim(),
+        project.join(".git").display().to_string()
+    );
+    assert_eq!(
+        git(&main, &["status", "--short", "--branch"]),
+        "## main...origin/main\n"
+    );
+    let path = main.display();
+    assert!(stdout(&output).contains(&format!("Clone: {path}\n")));
+    assert_eq!(read(root, "setup-directory").trim(), path.to_string());
+    let remote = root.join("project.git");
+    assert_eq!(
+        git(&remote, &["show", "main:template-sync.json"]),
+        read(&main, "template-sync.json")
+    );
 }
 
 #[test]

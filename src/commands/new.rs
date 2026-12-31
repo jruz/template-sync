@@ -5,6 +5,11 @@ use crate::utils::output::Output;
 
 #[derive(Debug, clap::Args)]
 pub struct Arguments {
+    #[arg(
+        long,
+        help = "Store a bare repository in .git and check out main in main/"
+    )]
+    bare: bool,
     #[arg(long, help = "GitHub description (pass an empty string for none)")]
     description: Option<String>,
 
@@ -153,6 +158,11 @@ fn stopped(text: String) -> Output {
 pub fn run(arguments: Arguments) -> Result<Output, Error> {
     let interactive = !arguments.non_interactive && io::stdin().is_terminal();
     let yes = arguments.yes;
+    let layout = if arguments.bare {
+        provision::Layout::Bare
+    } else {
+        provision::Layout::Standard
+    };
     let destination = std::env::current_dir()?;
     let name = destination
         .file_name()
@@ -179,7 +189,7 @@ pub fn run(arguments: Arguments) -> Result<Output, Error> {
         let output = stopped(text);
         return Ok(output);
     }
-    let setup = provision::prepare(&project, destination)?;
+    let setup = provision::prepare(&project, destination, layout)?;
     let root = provision::destination(&setup);
     let plan = provision::settings_plans(root)?;
     writeln!(stderr, "{plan}")?;
