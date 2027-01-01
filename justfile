@@ -5,7 +5,6 @@ mod just '.just/just.just'
 mod git '.just/git.just'
 
 check:
-    just skill-check
     just just::fmt-check
     just oxfmt::fmt-check
     just rust::check
@@ -28,14 +27,6 @@ test:
 
 run *ARGS='':
     just rust::run {{ ARGS }}
-
-skill-check:
-    nu scripts/skill-check.nu
-
-skill-sync:
-    rsync --archive --delete \
-        skills/template/ \
-        "$HOME/dev/projects/agent-config/skills/template/"
 
 mod tools '.just/tools.just'
 

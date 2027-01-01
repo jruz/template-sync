@@ -61,7 +61,7 @@ fn migrates_a_replaced_justfile_to_merge_without_losing_project_recipes() {
     fixtures::commit_changes(&template);
     let project = fixtures::project(&remotes);
     let root = project.path();
-    let current = "check:\n\nskill-sync:\n    echo sync\n";
+    let current = "check:\n\ncustom-sync:\n    echo sync\n";
     fixtures::write_all(root, &[("justfile", current)]);
     fixtures::commit_changes(root);
     let updated = "mod tools '.just/tools.justfile'\n\ncheck:\n";
@@ -73,7 +73,7 @@ fn migrates_a_replaced_justfile_to_merge_without_losing_project_recipes() {
     let pulled = pull(root, origin);
     assert!(pulled.status.success(), "{}", binary::stderr(&pulled));
     let actual = fixtures::read(root, "justfile");
-    assert!(actual.contains("skill-sync:\n    echo sync"));
+    assert!(actual.contains("custom-sync:\n    echo sync"));
     assert!(actual.contains("mod tools '.just/tools.justfile'"));
     let checked = binary::run(root, origin, &["check"]);
     assert!(checked.status.success(), "{}", binary::stderr(&checked));
