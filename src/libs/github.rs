@@ -94,8 +94,9 @@ fn open_pull_request(directory: &Path, branch: &str) -> Result<String, Error> {
     )
 }
 
-fn update_body(directory: &Path, request: &PullRequest, number: &str) -> Result<(), Error> {
+fn update_pull_request(directory: &Path, request: &PullRequest, number: &str) -> Result<(), Error> {
     let endpoint = format!("repos/{}/pulls/{number}", request.repository);
+    let title = format!("title={}", request.title);
     let body = format!("body={}", request.body);
     gh(
         directory,
@@ -105,6 +106,8 @@ fn update_body(directory: &Path, request: &PullRequest, number: &str) -> Result<
             "PATCH",
             &endpoint,
             "--raw-field",
+            &title,
+            "--raw-field",
             &body,
             "--silent",
         ],
@@ -112,12 +115,12 @@ fn update_body(directory: &Path, request: &PullRequest, number: &str) -> Result<
     Ok(())
 }
 
-pub fn refresh_body(directory: &Path, request: &PullRequest) -> Result<(), Error> {
+pub fn refresh_pull_request(directory: &Path, request: &PullRequest) -> Result<(), Error> {
     let existing = open_pull_request(directory, &request.branch)?;
     if existing.is_empty() {
         Ok(())
     } else {
-        update_body(directory, request, &existing)
+        update_pull_request(directory, request, &existing)
     }
 }
 
@@ -140,7 +143,7 @@ pub fn pull_request(directory: &Path, request: &PullRequest) -> Result<(), Error
             ],
         )?;
     } else {
-        update_body(directory, request, &existing)?;
+        update_pull_request(directory, request, &existing)?;
     }
     gh(
         directory,

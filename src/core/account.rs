@@ -70,9 +70,8 @@ fn publish(checkout: &Checkout<'_>) -> Result<Outcome, Error> {
     if git::is_clean(checkout.project)? {
         return Ok(Outcome::InSync);
     }
-    let title = format!("[tool] Template: Sync with {template_repository}");
-    let message = format!("{title}@{revision}");
-    git::commit_all(checkout.project, &message)?;
+    let title = format!("[deps] template-sync: {name} updated to {revision}");
+    git::commit_all(checkout.project, &title)?;
     let body = report::markdown(template_repository, &revision, checkout.findings);
     let request = github::PullRequest {
         base,
@@ -82,7 +81,7 @@ fn publish(checkout: &Checkout<'_>) -> Result<Outcome, Error> {
         title,
     };
     if git::matches_remote(checkout.project, &request.branch)? {
-        github::refresh_body(checkout.project, &request)?;
+        github::refresh_pull_request(checkout.project, &request)?;
         return Ok(Outcome::Unchanged);
     }
     git::push(checkout.project, &request.branch)?;
